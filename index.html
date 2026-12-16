@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0a246a" />
+    <meta
+      name="description"
+      content="Glauco Guedes de Lima Sobrinho — Portfólio Interativo estilo Windows Workstation. Desenvolvedor Full-Stack, Infraestrutura de TI, Redes, Cloud AWS e Inteligência Artificial."
+    />
+    <meta name="author" content="Glauco Guedes de Lima Sobrinho" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <title>Glauco Guedes // Workstation OS — Portfólio Interativo</title>
+    <style>
+      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background-color: #051433;
+      }
+      #glauco-boot-fallback {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 999999;
+        background: radial-gradient(circle at top, #123b8c 0%, #051433 70%);
+        color: #eaf2ff;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        box-sizing: border-box;
+      }
+      #glauco-boot-fallback.visible {
+        display: flex;
+      }
+      .gbf-window {
+        width: 100%;
+        max-width: 640px;
+        background: #ece9d8;
+        color: #111827;
+        border: 3px solid #0054e3;
+        border-radius: 8px 8px 4px 4px;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+        overflow: hidden;
+      }
+      .gbf-titlebar {
+        background: linear-gradient(180deg, #0997ff 0%, #0053ee 40%, #0050ee 88%, #06f 100%);
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 14px;
+        padding: 9px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.55);
+      }
+      .gbf-body {
+        padding: 18px 20px;
+        font-size: 13.5px;
+        line-height: 1.55;
+      }
+      .gbf-log {
+        background: #07142b;
+        color: #7dd3fc;
+        font-family: Consolas, 'Courier New', monospace;
+        font-size: 12px;
+        padding: 12px;
+        border-radius: 4px;
+        border: 1px solid #1e3a8a;
+        max-height: 190px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+        margin: 12px 0;
+      }
+      .gbf-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 14px;
+      }
+      .gbf-btn {
+        background: linear-gradient(180deg, #ffffff 0%, #dcd8c8 100%);
+        border: 1px solid #003c74;
+        border-radius: 4px;
+        padding: 8px 16px;
+        font-weight: 700;
+        font-size: 13px;
+        color: #0b2545;
+        cursor: pointer;
+      }
+      .gbf-btn-primary {
+        background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+        color: #ffffff;
+        border-color: #1e3a8a;
+      }
+    </style>
+    <script>
+      (function () {
+        window.__GLAUCO_OS_BOOTED__ = false;
+        window.__GLAUCO_OS_ERRORS__ = [];
+
+        function recordError(msg, showImmediately) {
+          if (!msg) return;
+          if (window.__GLAUCO_OS_ERRORS__.indexOf(msg) === -1) {
+            window.__GLAUCO_OS_ERRORS__.push(msg);
+          }
+          if (showImmediately && !window.__GLAUCO_OS_BOOTED__) {
+            window.setTimeout(function () {
+              if (!window.__GLAUCO_OS_BOOTED__ && window.__SHOW_GLAUCO_FALLBACK__) {
+                window.__SHOW_GLAUCO_FALLBACK__();
+              }
+            }, 120);
+          }
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (event && event.target && (event.target.tagName === 'SCRIPT' || event.target.tagName === 'LINK')) {
+              var src = event.target.src || event.target.href || '(recurso desconhecido)';
+              recordError('[404 / Falha ao carregar recurso] ' + event.target.tagName + ': ' + src, true);
+            } else if (event && event.message) {
+              recordError(
+                '[Erro JS] ' + event.message + (event.filename ? ' (' + event.filename + ':' + event.lineno + ')' : ''),
+                true
+              );
+            }
+          },
+          true
+        );
+
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason ? (event.reason.message || String(event.reason)) : 'Promise rejeitada';
+          recordError('[Promise Rejeitada] ' + reason, false);
+        });
+
+        window.__SHOW_GLAUCO_FALLBACK__ = function (customReason) {
+          if (window.__GLAUCO_OS_BOOTED__) return;
+          var panel = document.getElementById('glauco-boot-fallback');
+          var logEl = document.getElementById('gbf-log-output');
+          var hintEl = document.getElementById('gbf-hint-text');
+          if (!panel || !logEl) return;
+
+          var lines = [];
+          lines.push('URL atual: ' + window.location.href);
+          lines.push('Pathname: ' + window.location.pathname);
+          if (customReason) lines.push(customReason);
+          for (var i = 0; i < window.__GLAUCO_OS_ERRORS__.length; i++) {
+            lines.push(window.__GLAUCO_OS_ERRORS__[i]);
+          }
+          if (window.__GLAUCO_OS_ERRORS__.length === 0 && !customReason) {
+            lines.push('[Timeout de Inicialização] O bundle JavaScript do React não executou.');
+          }
+
+          var joined = lines.join('\n');
+          logEl.textContent = joined;
+
+          if (hintEl && joined.indexOf('/src/main.tsx') !== -1) {
+            hintEl.innerHTML =
+              '<strong>Causa identificada:</strong> O GitHub Pages está servindo o <code>index.html</code> bruto da branch sem o build do Vite. Abra o repositório <strong>portfolioxp &rarr; Settings &rarr; Pages &rarr; Source</strong> e selecione <strong>GitHub Actions</strong>.';
+          }
+
+          panel.classList.add('visible');
+        };
+
+        window.setTimeout(function () {
+          if (!window.__GLAUCO_OS_BOOTED__) {
+            window.__SHOW_GLAUCO_FALLBACK__();
+          }
+        }, 2500);
+      })();
+    </script>
+  </head>
+  <body>
+    <noscript>
+      <div style="padding:24px;color:#fff;font-family:sans-serif;text-align:center;">
+        Ative o JavaScript no seu navegador para executar o Glauco OS Workstation Portfolio.
+      </div>
+    </noscript>
+
+    <div id="root"></div>
+
+    <div id="glauco-boot-fallback" role="alert" aria-live="assertive">
+      <div class="gbf-window">
+        <div class="gbf-titlebar">
+          <span>Glauco OS — Diagnóstico de Inicialização do Sistema</span>
+          <span>[!]</span>
+        </div>
+        <div class="gbf-body">
+          <p style="margin-top:0;">
+            A interface gráfica do <strong>Glauco OS Workstation</strong> não pôde concluir o carregamento automático.
+          </p>
+          <p id="gbf-hint-text" style="margin:8px 0;">
+            Verifique o log técnico abaixo para identificar falhas de caminho, rede ou execução:
+          </p>
+          <div id="gbf-log-output" class="gbf-log">Coletando diagnóstico...</div>
+          <div class="gbf-actions">
+            <button
+              type="button"
+              class="gbf-btn gbf-btn-primary"
+              onclick="try{localStorage.clear();sessionStorage.clear();}catch(e){}window.location.reload();"
+            >
+              Limpar Cache e Reiniciar Sistema
+            </button>
+            <button
+              type="button"
+              class="gbf-btn"
+              onclick="window.location.href='/portfolioxp/';"
+            >
+              Abrir /portfolioxp/
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
