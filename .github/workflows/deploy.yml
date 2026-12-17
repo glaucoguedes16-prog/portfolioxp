@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - master
   workflow_dispatch:
 
 permissions:
@@ -14,8 +13,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  group: pages
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -29,7 +28,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
       - name: Install dependencies
         run: npm install
@@ -39,41 +37,24 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          node <<'NODE'
+          node --input-type=module <<'NODE'
           const url = (process.env.VITE_SUPABASE_URL || '').trim();
           const key = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
+          const validUrl = /^https:\/\/[a-zA-Z0-9.-]+\.supabase\.co\/?$/.test(url);
+          const validKey = key.length >= 20 &&
+            !/\s/.test(key) &&
+            !key.startsWith('sb_secret_');
+
           console.log('Supabase URL presente:', Boolean(url));
-          console.log('Supabase key presente:', Boolean(key));
+          console.log('URL válida:', validUrl);
+          console.log('Chave pública presente:', Boolean(key));
+          console.log('Chave pública válida:', validKey);
 
-          if (!url || !key) {
-            console.error('ERRO: Um ou mais secrets estão ausentes.');
+          if (!validUrl || !validKey) {
+            console.error('ERRO: Secrets do Supabase ausentes ou inválidos.');
             process.exit(1);
           }
-
-          try {
-            const parsed = new URL(url);
-            if (
-              parsed.protocol !== 'https:' ||
-              !parsed.hostname.includes('.')
-            ) {
-              throw new Error();
-            }
-          } catch {
-            console.error('ERRO: URL do Supabase inválida.');
-            process.exit(1);
-          }
-
-          if (
-            key.length < 20 ||
-            /\s/.test(key) ||
-            key.startsWith('sb_secret_')
-          ) {
-            console.error('ERRO: A chave pública é inválida.');
-            process.exit(1);
-          }
-
-          console.log('VALIDAÇÃO SUPABASE: OK');
           NODE
 
       - name: Build production bundle
@@ -88,50 +69,59 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          node <<'NODE'
-          const fs = require('fs');
-          const path = require('path');
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
 
-          if (!fs.existsSync('dist/index.html')) {
+          const dist = 'dist';
+          const url = (process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+          const key = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+          if (!fs.existsSync(path.join(dist, 'index.html'))) {
             throw new Error('dist/index.html não foi gerado.');
           }
 
-          const assetsDir = 'dist/assets';
-          const bundles = fs.readdirSync(assetsDir)
-            .filter(file => file.endsWith('.js'));
-
-          if (!bundles.length) {
-            throw new Error('Nenhum bundle JavaScript encontrado.');
+          const assetsDir = path.join(dist, 'assets');
+          if (!fs.existsSync(assetsDir)) {
+            throw new Error('Pasta dist/assets não encontrada.');
           }
 
-          const content = bundles
+          const jsFiles = fs.readdirSync(assetsDir)
+            .filter(file => file.endsWith('.js'));
+
+          if (jsFiles.length === 0) {
+            throw new Error('Nenhum arquivo JavaScript encontrado no build.');
+          }
+
+          const bundle = jsFiles
             .map(file => fs.readFileSync(path.join(assetsDir, file), 'utf8'))
             .join('\n');
 
-          const url = process.env.VITE_SUPABASE_URL.trim().replace(/\/+$/, '');
-          const key = process.env.VITE_SUPABASE_ANON_KEY.trim();
-
-          if (!content.includes(url)) {
+          if (!bundle.includes(url)) {
             throw new Error('URL do Supabase não encontrada no bundle.');
           }
 
-          if (!content.includes(key)) {
-            throw new Error('Chave pública não encontrada no bundle.');
+          if (!bundle.includes(key)) {
+            throw new Error('Chave pública do Supabase não encontrada no bundle.');
           }
 
-          console.log('Build contém as configurações do Supabase.');
-          console.log('Auditoria do bundle: OK');
+          console.log('Build validado com sucesso.');
+          console.log('Arquivos JavaScript encontrados:', jsFiles.length);
+          console.log('URL do Supabase incorporada: OK');
+          console.log('Chave pública incorporada: OK');
           NODE
 
       - name: Prepare GitHub Pages
         run: |
-          cp dist/index.html dist/404.html
           touch dist/.nojekyll
+          if [ ! -f dist/404.html ]; then
+            cp dist/index.html dist/404.html
+          fi
 
-      - name: Setup Pages
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload artifact
+      - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
