@@ -1,10 +1,11 @@
 
-name: Deploy Glauco OS to GitHub Pages
+name: Deploy Glauco OS Portfolio to GitHub Pages
 
 on:
   push:
     branches:
       - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -13,33 +14,127 @@ permissions:
   id-token: write
 
 concurrency:
-  group: github-pages
-  cancel-in-progress: true
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
       - name: Install dependencies
         run: npm install
 
-      - name: Build Vite
-        run: npm run build
+      - name: Validate Supabase secrets
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          node <<'NODE'
+          const url = (process.env.VITE_SUPABASE_URL || '').trim();
+          const key = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+          console.log('Supabase URL presente:', Boolean(url));
+          console.log('Supabase key presente:', Boolean(key));
+
+          if (!url || !key) {
+            console.error('ERRO: Um ou mais secrets estão ausentes.');
+            process.exit(1);
+          }
+
+          try {
+            const parsed = new URL(url);
+            if (
+              parsed.protocol !== 'https:' ||
+              !parsed.hostname.includes('.')
+            ) {
+              throw new Error();
+            }
+          } catch {
+            console.error('ERRO: URL do Supabase inválida.');
+            process.exit(1);
+          }
+
+          if (
+            key.length < 20 ||
+            /\s/.test(key) ||
+            key.startsWith('sb_secret_')
+          ) {
+            console.error('ERRO: A chave pública é inválida.');
+            process.exit(1);
+          }
+
+          console.log('VALIDAÇÃO SUPABASE: OK');
+          NODE
+
+      - name: Build production bundle
         env:
           VITE_BASE_PATH: /portfolioxp/
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build
 
-      - name: Upload dist
+      - name: Validate generated build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+
+          if (!fs.existsSync('dist/index.html')) {
+            throw new Error('dist/index.html não foi gerado.');
+          }
+
+          const assetsDir = 'dist/assets';
+          const bundles = fs.readdirSync(assetsDir)
+            .filter(file => file.endsWith('.js'));
+
+          if (!bundles.length) {
+            throw new Error('Nenhum bundle JavaScript encontrado.');
+          }
+
+          const content = bundles
+            .map(file => fs.readFileSync(path.join(assetsDir, file), 'utf8'))
+            .join('\n');
+
+          const url = process.env.VITE_SUPABASE_URL.trim().replace(/\/+$/, '');
+          const key = process.env.VITE_SUPABASE_ANON_KEY.trim();
+
+          if (!content.includes(url)) {
+            throw new Error('URL do Supabase não encontrada no bundle.');
+          }
+
+          if (!content.includes(key)) {
+            throw new Error('Chave pública não encontrada no bundle.');
+          }
+
+          console.log('Build contém as configurações do Supabase.');
+          console.log('Auditoria do bundle: OK');
+          NODE
+
+      - name: Prepare GitHub Pages
+        run: |
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: dist
 
   deploy:
     environment:
@@ -47,7 +142,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
+
     steps:
-      - name: Deploy
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
